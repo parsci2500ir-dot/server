@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  syntax-and-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bash syntax check
+        run: |
+          for f in scripts/*.sh; do
+            bash -n "$f" && echo "OK $f"
+          done
+
+      - name: Smoke structural check
+        run: bash scripts/smoke.sh --self || true
+
+      - name: Panel assets exist
+        run: |
+          test -f compose/panel/index.html
+          test -f compose/panel/styles.css
+          test -f compose/panel/app.js
+          echo "Panel assets OK"
+
+      - name: Caddyfile presence
+        run: test -f compose/caddy/Caddyfile

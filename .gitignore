@@ -1,0 +1,28 @@
+# Secrets & local state
+.env
+*.env.local
+/opt/
+/srv/
+/etc/homeserver*
+initial-secrets.txt
+*.pem
+*.key
+restic-password
+*.lock
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
+*.log
+
+# Build / temp
+__pycache__/
+*.pyc
+node_modules/
+dist/
+tmp/
+.cache/
