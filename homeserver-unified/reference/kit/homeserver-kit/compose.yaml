@@ -1,0 +1,35 @@
+name: homeserver
+
+services:
+  syncthing:
+    image: lscr.io/linuxserver/syncthing:latest
+    container_name: syncthing
+    network_mode: host
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Europe/Berlin}
+      UMASK: "002"
+    volumes:
+      - /srv/appdata/syncthing:/config
+      - /srv/data/sync:/data
+    restart: unless-stopped
+    stop_grace_period: 1m
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:2
+    container_name: uptime-kuma
+    network_mode: host
+    volumes:
+      - /srv/appdata/uptime-kuma:/app/data
+    restart: unless-stopped
+    stop_grace_period: 1m
+
+  portainer:
+    image: portainer/portainer-ce:lts
+    container_name: portainer
+    network_mode: host
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /srv/appdata/portainer:/data
+    restart: unless-stopped

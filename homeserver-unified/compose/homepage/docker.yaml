@@ -1,0 +1,8 @@
+# Docker instance for homepage container status widgets.
+# The homepage container has no docker.sock mount; it reads container
+# state through the constrained socket-proxy (tecnativa/docker-socket-proxy)
+# on the internal homeserver_socket network. CONTAINERS=1 is enabled on the
+# proxy; write/exec/build stay off.
+homeserver:
+  host: socket-proxy
+  port: 2375

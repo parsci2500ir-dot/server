@@ -1,0 +1,50 @@
+name: homeserver
+services:
+  syncthing:
+    image: ${SYNCTHING_IMAGE:?set SYNCTHING_IMAGE in .env}
+    container_name: syncthing
+    hostname: homeserver
+    network_mode: host
+    environment:
+      PUID: ${PUID:?set PUID}
+      PGID: ${PGID:?set PGID}
+      TZ: ${TZ:-UTC}
+      STGUIADDRESS: 0.0.0.0:8384
+    volumes:
+      - ${APPDATA_ROOT:?set APPDATA_ROOT}/syncthing:/config
+      - ${DATA_ROOT:?set DATA_ROOT}/sync:/data
+    restart: unless-stopped
+    mem_limit: 1536m
+    cpus: 2.00
+    stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+
+  uptime-kuma:
+    image: ${KUMA_IMAGE:?set KUMA_IMAGE in .env}
+    container_name: uptime-kuma
+    network_mode: host
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${APPDATA_ROOT:?set APPDATA_ROOT}/uptime-kuma:/app/data
+    restart: unless-stopped
+    mem_limit: 768m
+    cpus: 1.00
+    stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+
+  portainer:
+    image: ${PORTAINER_IMAGE:?set PORTAINER_IMAGE in .env}
+    container_name: portainer
+    network_mode: host
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${APPDATA_ROOT:?set APPDATA_ROOT}/portainer:/data
+    restart: unless-stopped
+    mem_limit: 768m
+    cpus: 1.00
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true

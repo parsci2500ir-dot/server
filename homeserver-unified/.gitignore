@@ -1,0 +1,5 @@
+.env
+*.pass
+*.key
+*.pem
+initial-secrets.txt

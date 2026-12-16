@@ -1,0 +1,81 @@
+{
+	admin off
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+	}
+}
+
+(sec) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=15552000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options SAMEORIGIN
+		-Server
+	}
+}
+
+:80 {
+	redir https://home.hs.lan{uri} permanent
+}
+
+https://home.hs.lan {
+	tls internal
+	import sec
+	reverse_proxy homepage:3000
+}
+
+https://portainer.hs.lan {
+	tls internal
+	import sec
+	reverse_proxy portainer:9000
+}
+
+https://status.hs.lan {
+	tls internal
+	import sec
+	reverse_proxy uptime-kuma:3001
+}
+
+https://vault.hs.lan {
+	tls internal
+	import sec
+	handle /notifications/hub* {
+		reverse_proxy vaultwarden:3012
+	}
+	handle {
+		reverse_proxy vaultwarden:80
+	}
+}
+
+https://files.hs.lan {
+	tls internal
+	import sec
+	reverse_proxy filebrowser:80
+}
+
+https://logs.hs.lan {
+	tls internal
+	import sec
+	reverse_proxy dozzle:8080
+}
+
+https://metrics.hs.lan {
+	tls internal
+	import sec
+	reverse_proxy beszel:8090
+}
+
+https://dns.hs.lan {
+	tls internal
+	import sec
+	reverse_proxy adguard:8081
+}
+
+https://sync.hs.lan {
+	tls internal
+	import sec
+	reverse_proxy host.docker.internal:8384
+}

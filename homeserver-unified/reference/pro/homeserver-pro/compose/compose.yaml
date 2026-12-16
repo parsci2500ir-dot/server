@@ -1,0 +1,198 @@
+name: homeserver
+
+# Only Caddy (80/443), AdGuard (53, 8081) publish ports.
+# Syncthing uses the host network for discovery and QUIC.
+# Other services sit on the edge bridge and are reached through Caddy.
+# Published ports skip the host input firewall; DOCKER-USER restricts them.
+
+x-log: &log
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-harden: &harden
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+
+services:
+  caddy:
+    <<: [*log, *harden]
+    image: caddy:2-alpine
+    container_name: caddy
+    environment:
+      TZ: ${TZ}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [edge]
+    mem_limit: 128m
+    cpus: 0.40
+    pids_limit: 128
+
+  homepage:
+    <<: [*log, *harden]
+    image: ghcr.io/gethomepage/homepage:latest
+    container_name: homepage
+    environment:
+      TZ: ${TZ}
+      PUID: ${PUID}
+      PGID: ${PGID}
+    volumes:
+      - /srv/appdata/homepage:/app/config
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [edge]
+    mem_limit: 192m
+    cpus: 0.40
+    pids_limit: 256
+
+  portainer:
+    <<: [*log, *harden]
+    image: portainer/portainer-ce:lts
+    container_name: portainer
+    command: -H unix:///var/run/docker.sock
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /srv/appdata/portainer:/data
+    networks: [edge]
+    mem_limit: 256m
+    cpus: 0.50
+    pids_limit: 256
+
+  uptime-kuma:
+    <<: [*log, *harden]
+    image: louislam/uptime-kuma:2
+    container_name: uptime-kuma
+    volumes:
+      - /srv/appdata/uptime-kuma:/app/data
+    networks: [edge]
+    mem_limit: 384m
+    cpus: 0.50
+    pids_limit: 256
+
+  vaultwarden:
+    <<: [*log, *harden]
+    image: vaultwarden/server:alpine
+    container_name: vaultwarden
+    environment:
+      TZ: ${TZ}
+      DOMAIN: https://vault.hs.lan
+      SIGNUPS_ALLOWED: "true"
+      INVITATIONS_ALLOWED: "true"
+      WEBSOCKET_ENABLED: "true"
+      LOG_LEVEL: warn
+      ADMIN_TOKEN: ${VAULTWARDEN_ADMIN_TOKEN}
+    volumes:
+      - /srv/appdata/vaultwarden:/data
+    networks: [edge]
+    mem_limit: 256m
+    cpus: 0.50
+    pids_limit: 128
+
+  filebrowser:
+    <<: [*log, *harden]
+    image: lscr.io/linuxserver/filebrowser:latest
+    container_name: filebrowser
+    environment:
+      TZ: ${TZ}
+      PUID: ${PUID}
+      PGID: ${PGID}
+    volumes:
+      - /srv/data:/data
+      - /srv/appdata/filebrowser:/config
+    networks: [edge]
+    mem_limit: 192m
+    cpus: 0.40
+    pids_limit: 256
+
+  dozzle:
+    <<: [*log, *harden]
+    image: amir20/dozzle:latest
+    container_name: dozzle
+    environment:
+      TZ: ${TZ}
+      DOZZLE_NO_ANALYTICS: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [edge]
+    mem_limit: 96m
+    cpus: 0.25
+    pids_limit: 128
+
+  beszel:
+    <<: [*log, *harden]
+    image: henrygd/beszel:latest
+    container_name: beszel
+    environment:
+      TZ: ${TZ}
+      APP_URL: https://metrics.hs.lan
+    volumes:
+      - /srv/appdata/beszel:/beszel_data
+    networks: [edge]
+    mem_limit: 128m
+    cpus: 0.30
+    pids_limit: 128
+
+  beszel-agent:
+    <<: [*log, *harden]
+    image: henrygd/beszel-agent:latest
+    container_name: beszel-agent
+    profiles: ["agent"]
+    network_mode: host
+    environment:
+      LISTEN: "45876"
+      KEY: ${BESZEL_KEY:-}
+      TOKEN: ${BESZEL_TOKEN:-}
+      HUB_URL: https://metrics.hs.lan
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    mem_limit: 64m
+    cpus: 0.20
+
+  adguard:
+    <<: [*log, *harden]
+    image: adguard/adguardhome:latest
+    container_name: adguard
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      - "8081:8081/tcp"
+    volumes:
+      - /srv/appdata/adguard/conf:/opt/adguardhome/conf
+      - /srv/appdata/adguard/work:/opt/adguardhome/work
+    mem_limit: 256m
+    cpus: 0.50
+    pids_limit: 128
+
+  syncthing:
+    <<: [*log, *harden]
+    image: lscr.io/linuxserver/syncthing:latest
+    container_name: syncthing
+    network_mode: host
+    environment:
+      TZ: ${TZ}
+      PUID: ${PUID}
+      PGID: ${PGID}
+      UMASK: "002"
+    volumes:
+      - /srv/appdata/syncthing:/config
+      - /srv/data/sync:/data
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 512
+
+networks:
+  edge:
+    name: homeserver_edge
+
+volumes:
+  caddy_data:
+  caddy_config:

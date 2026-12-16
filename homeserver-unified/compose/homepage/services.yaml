@@ -1,0 +1,65 @@
+- کنترل:
+    - Control Plane:
+        icon: mdi-view-dashboard
+        href: https://panel.hs.lan
+        description: پنل عملیاتی
+    - Homepage:
+        icon: homepage.png
+        href: https://home.hs.lan
+        description: داشبورد لینک‌ها
+    - Cockpit:
+        icon: mdi-server
+        href: https://cockpit.hs.lan
+        description: مدیریت میزبان
+    - Portainer:
+        icon: portainer.png
+        href: https://portainer.hs.lan
+        description: کانتینرها (socket-proxy)
+        server: homeserver
+        container: portainer
+
+- نظارت:
+    - Uptime Kuma:
+        icon: uptime-kuma.png
+        href: https://status.hs.lan
+        description: سلامت سرویس‌ها
+        server: homeserver
+        container: uptime-kuma
+    - Beszel:
+        icon: beszel.png
+        href: https://metrics.hs.lan
+        description: منابع میزبان
+        server: homeserver
+        container: beszel
+    - Logs:
+        icon: dozzle.png
+        href: https://logs.hs.lan
+        description: لاگ زنده
+        server: homeserver
+        container: dozzle
+
+- داده و هویت:
+    - Vaultwarden:
+        icon: vaultwarden.png
+        href: https://vault.hs.lan
+        description: رمزها
+        server: homeserver
+        container: vaultwarden
+    - Files:
+        icon: filebrowser.png
+        href: https://files.hs.lan
+        description: /srv/data
+        server: homeserver
+        container: filebrowser
+    - Syncthing:
+        icon: syncthing.png
+        href: https://sync.hs.lan
+        description: همگام‌سازی
+        server: homeserver
+        container: syncthing
+    - AdGuard:
+        icon: adguard-home.png
+        href: https://dns.hs.lan
+        description: DNS خانگی
+        server: homeserver
+        container: adguard

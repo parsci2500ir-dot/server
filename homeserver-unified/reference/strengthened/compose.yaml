@@ -1,0 +1,110 @@
+name: homeserver
+
+# تمام سرویس‌ها در network_mode: host اجرا می‌شوند.
+# فایروال میزبان (جدول inet homeserver) کنترل دسترسی را بر عهده دارد.
+# هیچ پورت مدیریتی نباید روی اینترنت عمومی باز شود.
+
+x-common-env: &common-env
+  PUID: ${PUID:-1000}
+  PGID: ${PGID:-1000}
+  TZ: ${TZ:-Europe/Berlin}
+
+services:
+  syncthing:
+    image: lscr.io/linuxserver/syncthing:1.29.7-ls196
+    container_name: syncthing
+    network_mode: host
+    environment:
+      <<: *common-env
+      UMASK: "002"
+    volumes:
+      - /srv/appdata/syncthing:/config
+      - /srv/data/sync:/data
+    restart: unless-stopped
+    stop_grace_period: 60s
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8384"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:2.0.2
+    container_name: uptime-kuma
+    network_mode: host
+    volumes:
+      - /srv/appdata/uptime-kuma:/app/data
+    restart: unless-stopped
+    stop_grace_period: 60s
+    mem_limit: 384m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "node", "extra/healthcheck.js"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  portainer:
+    image: portainer/portainer-ce:2.27.1-alpine
+    container_name: portainer
+    network_mode: host
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /srv/appdata/portainer:/data
+    restart: unless-stopped
+    stop_grace_period: 30s
+    mem_limit: 256m
+    cpus: 0.5
+
+  # DNS + Ad-blocking سبک برای LAN و Tailscale
+  adguardhome:
+    image: adguard/adguardhome:v0.107.61
+    container_name: adguardhome
+    network_mode: host
+    volumes:
+      - /srv/appdata/adguardhome/work:/opt/adguardhome/work
+      - /srv/appdata/adguardhome/conf:/opt/adguardhome/conf
+    restart: unless-stopped
+    stop_grace_period: 30s
+    mem_limit: 256m
+    cpus: 0.5
+
+  # Password manager خودمیزبان (سبک)
+  vaultwarden:
+    image: vaultwarden/server:1.33.2-alpine
+    container_name: vaultwarden
+    network_mode: host
+    environment:
+      DOMAIN: ${VAULTWARDEN_DOMAIN:-}
+      SIGNUPS_ALLOWED: "false"
+      INVITATIONS_ALLOWED: "true"
+      WEBSOCKET_ENABLED: "true"
+      ADMIN_TOKEN: ${VAULTWARDEN_ADMIN_TOKEN:-}
+      LOG_LEVEL: warn
+    volumes:
+      - /srv/appdata/vaultwarden:/data
+    restart: unless-stopped
+    stop_grace_period: 30s
+    mem_limit: 256m
+    cpus: 0.5
+
+  # مرورگر فایل وب سبک برای /srv/data
+  filebrowser:
+    image: filebrowser/filebrowser:v2.32.0
+    container_name: filebrowser
+    network_mode: host
+    environment:
+      <<: *common-env
+    volumes:
+      - /srv/data:/srv
+      - /srv/appdata/filebrowser/database.db:/database.db
+      - /srv/appdata/filebrowser/settings.json:/config/settings.json
+    command: --port 8080 --address 0.0.0.0 --database /database.db --root /srv
+    restart: unless-stopped
+    stop_grace_period: 20s
+    mem_limit: 192m
+    cpus: 0.4

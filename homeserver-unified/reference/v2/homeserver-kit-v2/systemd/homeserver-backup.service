@@ -1,0 +1,15 @@
+[Unit]
+Description=Encrypted Home Server backup with Restic
+Wants=network-online.target
+After=network-online.target docker.service
+RequiresMountsFor=/srv
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homeserver-backup
+User=root
+Group=root
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=6h

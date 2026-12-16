@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Home Server backup timer
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=45m
+Persistent=true
+Unit=homeserver-backup.service
+
+[Install]
+WantedBy=timers.target

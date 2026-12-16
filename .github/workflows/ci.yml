@@ -1,0 +1,51 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  selfcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install shellcheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+
+      - name: bash -n (syntax)
+        run: |
+          cd homeserver-unified
+          for f in scripts/*.sh; do bash -n "$f" && echo "OK $f"; done
+
+      - name: shellcheck (warnings are errors)
+        run: |
+          cd homeserver-unified
+          shellcheck -S warning scripts/*.sh
+
+      - name: smoke self-check (regression suite)
+        run: |
+          cd homeserver-unified
+          bash scripts/smoke.sh --self
+
+      - name: YAML validity (compose + homepage)
+        run: |
+          python3 - <<'EOF'
+          import yaml, sys
+          files = [
+              "homeserver-unified/compose/compose.yaml",
+              "homeserver-unified/compose/homepage/services.yaml",
+              "homeserver-unified/compose/homepage/widgets.yaml",
+              "homeserver-unified/compose/homepage/settings.yaml",
+              "homeserver-unified/compose/homepage/docker.yaml",
+          ]
+          bad = 0
+          for f in files:
+              try:
+                  yaml.safe_load(open(f))
+                  print("OK  ", f)
+              except Exception as e:
+                  print("FAIL", f, e)
+                  bad += 1
+          sys.exit(1 if bad else 0)
+          EOF

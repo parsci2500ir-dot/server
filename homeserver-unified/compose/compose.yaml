@@ -1,0 +1,337 @@
+name: homeserver
+
+# Edge publish only: Caddy 80/443, AdGuard 53+8081.
+# Syncthing: host network (discovery/QUIC).
+# Portainer talks to Docker via a constrained socket-proxy, not the raw socket.
+# Control panel is a static professional ops UI served by Caddy.
+# Published ports are filtered by DOCKER-USER (LAN + Tailscale only).
+#
+# Every long-running service carries a real healthcheck, so
+# `docker compose up -d --wait` means "answering", not merely "running".
+
+x-log: &log
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-harden: &harden
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+  stop_grace_period: 10s
+
+x-health: &health
+  interval: 15s
+  timeout: 5s
+  retries: 3
+  start_period: 20s
+
+services:
+  socket-proxy:
+    <<: [*log, *harden]
+    image: ${SOCKET_PROXY_IMAGE:-tecnativa/docker-socket-proxy:0.3.0}
+    container_name: socket-proxy
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      NETWORKS: 1
+      VOLUMES: 1
+      SERVICES: 1
+      TASKS: 1
+      INFO: 1
+      EXEC: 0
+      POST: 1
+      BUILD: 0
+      COMMIT: 0
+      CONFIGS: 0
+      DISTRIBUTION: 0
+      EVENTS: 1
+      GRPC: 0
+      NODES: 0
+      PLUGINS: 0
+      SECRETS: 0
+      SESSION: 0
+      SWARM: 0
+      SYSTEM: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [socket]
+    mem_limit: 64m
+    cpus: 0.20
+    pids_limit: 64
+    read_only: true
+    tmpfs:
+      - /run
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:2375/_ping || curl -fsS http://127.0.0.1:2375/_ping >/dev/null || exit 1"]
+
+  caddy:
+    <<: [*log, *harden]
+    image: ${CADDY_IMAGE:-caddy:2-alpine}
+    container_name: caddy
+    environment:
+      TZ: ${TZ}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./panel:/srv/panel:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [edge]
+    mem_limit: 128m
+    cpus: 0.40
+    pids_limit: 128
+    # Edge first: the TLS entry point must not be gated behind a dashboard.
+    # 502s from an unready upstream are the correct failure mode at boot.
+    depends_on:
+      homepage:
+        condition: service_started
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "wget -q --no-check-certificate --spider https://127.0.0.1/ 2>/dev/null || nc -z 127.0.0.1 443 || exit 1"]
+
+  homepage:
+    <<: [*log, *harden]
+    image: ${HOMEPAGE_IMAGE:-ghcr.io/gethomepage/homepage:latest}
+    container_name: homepage
+    environment:
+      TZ: ${TZ}
+      PUID: ${PUID}
+      PGID: ${PGID}
+      HOMEPAGE_ALLOWED_HOSTS: home.hs.lan,localhost,127.0.0.1
+    volumes:
+      - /srv/appdata/homepage:/app/config
+    networks: [edge, socket]
+    mem_limit: 192m
+    cpus: 0.40
+    pids_limit: 256
+    depends_on:
+      socket-proxy:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/ 2>/dev/null || curl -fsS http://127.0.0.1:3000/ >/dev/null || exit 1"]
+
+  portainer:
+    <<: [*log, *harden]
+    image: ${PORTAINER_IMAGE:-portainer/portainer-ce:lts}
+    container_name: portainer
+    command: -H tcp://socket-proxy:2375 --tlsskipverify
+    volumes:
+      - /srv/appdata/portainer:/data
+    networks: [edge, socket]
+    mem_limit: 256m
+    cpus: 0.50
+    pids_limit: 256
+    depends_on:
+      socket-proxy:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:9000/api/status 2>/dev/null || curl -fsS http://127.0.0.1:9000/api/status >/dev/null || exit 1"]
+
+  uptime-kuma:
+    <<: [*log, *harden]
+    image: ${KUMA_IMAGE:-louislam/uptime-kuma:2}
+    container_name: uptime-kuma
+    volumes:
+      - /srv/appdata/uptime-kuma:/app/data
+    networks: [edge]
+    mem_limit: 384m
+    cpus: 0.50
+    pids_limit: 256
+    # node is the only guaranteed binary in this image (slim base may lack
+    # wget/curl), so the probe is a one-line HTTP check via node itself.
+    healthcheck:
+      <<: *health
+      test:
+        - CMD-SHELL
+        - node -e "require('http').get('http://127.0.0.1:3001',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))"
+
+  vaultwarden:
+    <<: [*log, *harden]
+    image: ${VAULTWARDEN_IMAGE:-vaultwarden/server:alpine}
+    container_name: vaultwarden
+    environment:
+      TZ: ${TZ}
+      DOMAIN: https://vault.hs.lan
+      # Set to "false" in /opt/homeserver/.env after creating your first
+      # user (README checklist step 5) to close public signups.
+      SIGNUPS_ALLOWED: ${VAULTWARDEN_SIGNUPS_ALLOWED:-true}
+      INVITATIONS_ALLOWED: ${VAULTWARDEN_SIGNUPS_ALLOWED:-true}
+      WEBSOCKET_ENABLED: "true"
+      LOG_LEVEL: warn
+      ADMIN_TOKEN: ${VAULTWARDEN_ADMIN_TOKEN}
+    volumes:
+      - /srv/appdata/vaultwarden:/data
+    networks: [edge]
+    mem_limit: 256m
+    cpus: 0.50
+    pids_limit: 128
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:80/alive 2>/dev/null || curl -fsS http://127.0.0.1:80/alive >/dev/null || exit 1"]
+
+  filebrowser:
+    <<: [*log, *harden]
+    image: ${FILEBROWSER_IMAGE:-lscr.io/linuxserver/filebrowser:latest}
+    container_name: filebrowser
+    environment:
+      TZ: ${TZ}
+      PUID: ${PUID}
+      PGID: ${PGID}
+    volumes:
+      - /srv/data:/data
+      - /srv/appdata/filebrowser:/config
+    networks: [edge]
+    mem_limit: 192m
+    cpus: 0.40
+    pids_limit: 256
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:80/ >/dev/null 2>&1 || wget -q --spider http://127.0.0.1:80/ 2>/dev/null || exit 1"]
+
+  dozzle:
+    <<: [*log, *harden]
+    image: ${DOZZLE_IMAGE:-amir20/dozzle:latest}
+    container_name: dozzle
+    environment:
+      TZ: ${TZ}
+      DOZZLE_NO_ANALYTICS: "true"
+      # Remote socket via the constrained proxy (docker.sock is not mounted).
+      DOZZLE_REMOTE_HOST: tcp://socket-proxy:2375
+    networks: [edge, socket]
+    mem_limit: 96m
+    cpus: 0.25
+    pids_limit: 128
+    depends_on:
+      socket-proxy:
+        condition: service_healthy
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/ 2>/dev/null || curl -fsS http://127.0.0.1:8080/ >/dev/null || exit 1"]
+
+  beszel:
+    <<: [*log, *harden]
+    image: ${BESZEL_IMAGE:-henrygd/beszel:latest}
+    container_name: beszel
+    environment:
+      TZ: ${TZ}
+      APP_URL: https://metrics.hs.lan
+    volumes:
+      - /srv/appdata/beszel:/beszel_data
+    networks: [edge]
+    mem_limit: 128m
+    cpus: 0.30
+    pids_limit: 128
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8090/ 2>/dev/null || curl -fsS http://127.0.0.1:8090/ >/dev/null || exit 1"]
+
+  beszel-agent:
+    <<: [*log, *harden]
+    image: ${BESZEL_AGENT_IMAGE:-henrygd/beszel-agent:latest}
+    container_name: beszel-agent
+    profiles: ["agent"]
+    network_mode: host
+    environment:
+      LISTEN: "45876"
+      KEY: ${BESZEL_KEY:-}
+      TOKEN: ${BESZEL_TOKEN:-}
+      HUB_URL: https://metrics.hs.lan
+    volumes:
+      # beszel-agent needs per-container stats that the socket-proxy does
+      # not expose; it is the only service that gets the raw socket (read-only,
+      # mem-capped, no new privileges).
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    mem_limit: 64m
+    cpus: 0.20
+
+  # Notify about newer image tags without auto-applying (controlled updates).
+  # Periodic watcher: process liveness is its health (no HTTP endpoint).
+  diun:
+    <<: [*log, *harden]
+    image: ${DIUN_IMAGE:-crazymax/diun:4.29.0}
+    container_name: diun
+    environment:
+      TZ: ${TZ}
+      LOG_LEVEL: info
+      DIUN_WATCH_WORKERS: 5
+      DIUN_WATCH_SCHEDULE: "0 */6 * * *"
+      DIUN_PROVIDERS_DOCKER: "true"
+      DIUN_PROVIDERS_DOCKER_WATCHBYDEFAULT: "true"
+      # Read-only view of containers via the proxy (docker.sock not mounted).
+      DIUN_PROVIDERS_DOCKER_ENDPOINT: tcp://socket-proxy:2375
+    volumes:
+      - /srv/appdata/diun:/data
+    networks: [socket]
+    mem_limit: 96m
+    cpus: 0.20
+    pids_limit: 64
+    depends_on:
+      socket-proxy:
+        condition: service_healthy
+
+  adguard:
+    <<: [*log, *harden]
+    image: ${ADGUARD_IMAGE:-adguard/adguardhome:latest}
+    container_name: adguard
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      - "8081:8081/tcp"
+    volumes:
+      - /srv/appdata/adguard/conf:/opt/adguardhome/conf
+      - /srv/appdata/adguard/work:/opt/adguardhome/work
+    networks: [edge]
+    mem_limit: 256m
+    cpus: 0.50
+    pids_limit: 128
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8081/ 2>/dev/null || curl -fsS http://127.0.0.1:8081/ >/dev/null || exit 1"]
+
+  syncthing:
+    <<: [*log, *harden]
+    image: ${SYNCTHING_IMAGE:-lscr.io/linuxserver/syncthing:latest}
+    container_name: syncthing
+    network_mode: host
+    environment:
+      TZ: ${TZ}
+      PUID: ${PUID}
+      PGID: ${PGID}
+      UMASK: "002"
+    volumes:
+      - /srv/appdata/syncthing:/config
+      - /srv/data/sync:/data
+    stop_grace_period: 60s
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 512
+    healthcheck:
+      <<: *health
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8384/ >/dev/null 2>&1 || wget -q --spider http://127.0.0.1:8384/ 2>/dev/null || exit 1"]
+
+networks:
+  edge:
+    name: homeserver_edge
+    # Pinned so the nft input rule for the Caddy->host proxies
+    # (host.docker.internal:8384/9090) matches the exact source range.
+    # 02-docker.sh reserves 172.30.0.0/16 for user-defined networks.
+    ipam:
+      config:
+        - subnet: ${EDGE_SUBNET:-172.30.0.0/24}
+  socket:
+    name: homeserver_socket
+    internal: true
+
+volumes:
+  caddy_data:
+  caddy_config:

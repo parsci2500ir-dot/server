@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Home Server Control Plane</title>
+<link rel="stylesheet" href="styles.css"/>
+</head>
+<body>
+<header class="top">
+  <div>
+    <p class="eyebrow">Control Plane</p>
+    <h1>پنل عملیاتی سرور خانگی</h1>
+    <p class="sub">لبهٔ TLS · DNS · نظارت · بکاپ · امنیت میزبان</p>
+  </div>
+  <div class="status-pill" id="clock">—</div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="overview" class="active">نمای کلی</button>
+  <button data-tab="services">سرویس‌ها</button>
+  <button data-tab="security">امنیت</button>
+  <button data-tab="ops">عملیات</button>
+  <button data-tab="runbook">Runbook</button>
+</nav>
+
+<main>
+<section id="overview" class="tab active">
+  <div class="grid cards">
+    <article>
+      <h2>معماری لبه</h2>
+      <p>Caddy تنها نقطهٔ ورود HTTPS است. سرویس‌ها روی شبکهٔ <code>homeserver_edge</code> هستند و پورت میزبان ندارند (به‌جز DNS و Syncthing).</p>
+      <ul>
+        <li>Input nftables: SSH / SMB / Syncthing / Cockpit</li>
+        <li>DOCKER-USER: 80 / 443 / 53 / 8081</li>
+        <li>Edge subnet → 8384 / 9090 (پروکسی sync و Cockpit)</li>
+        <li>دسترسی بیرون: فقط Tailscale</li>
+      </ul>
+    </article>
+    <article>
+      <h2>سلامت سریع</h2>
+      <p>پراب‌های readiness از خود سرور:</p>
+      <pre>bash scripts/07-check.sh --ready
+bash scripts/smoke.sh --self</pre>
+      <p class="muted">این پنل استاتیک است؛ وضعیت زنده از Beszel و Uptime Kuma خوانده می‌شود.</p>
+    </article>
+    <article>
+      <h2>دسترسی ضروری</h2>
+      <div class="links">
+        <a href="https://home.hs.lan">Homepage</a>
+        <a href="https://status.hs.lan">Uptime Kuma</a>
+        <a href="https://metrics.hs.lan">Beszel</a>
+        <a href="https://logs.hs.lan">Dozzle</a>
+        <a href="https://portainer.hs.lan">Portainer</a>
+        <a href="https://cockpit.hs.lan">Cockpit</a>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section id="services" class="tab">
+  <div class="grid svc">
+    <a class="svc" href="https://home.hs.lan"><strong>Homepage</strong><span>داشبورد لینک‌ها</span></a>
+    <a class="svc" href="https://panel.hs.lan"><strong>Control Plane</strong><span>همین پنل</span></a>
+    <a class="svc" href="https://portainer.hs.lan"><strong>Portainer</strong><span>کانتینرها (از طریق socket-proxy)</span></a>
+    <a class="svc" href="https://cockpit.hs.lan"><strong>Cockpit</strong><span>مدیریت میزبان Debian</span></a>
+    <a class="svc" href="https://status.hs.lan"><strong>Uptime Kuma</strong><span>مانیتور HTTP/TCP</span></a>
+    <a class="svc" href="https://metrics.hs.lan"><strong>Beszel</strong><span>CPU / RAM / دیسک</span></a>
+    <a class="svc" href="https://logs.hs.lan"><strong>Dozzle</strong><span>لاگ زنده کانتینر</span></a>
+    <a class="svc" href="https://vault.hs.lan"><strong>Vaultwarden</strong><span>رمزها</span></a>
+    <a class="svc" href="https://files.hs.lan"><strong>FileBrowser</strong><span>فایل‌های /srv/data</span></a>
+    <a class="svc" href="https://dns.hs.lan"><strong>AdGuard</strong><span>DNS و فیلتر</span></a>
+    <a class="svc" href="https://sync.hs.lan"><strong>Syncthing</strong><span>همگام‌سازی</span></a>
+  </div>
+</section>
+
+<section id="security" class="tab">
+  <div class="grid cards">
+    <article>
+      <h2>پایهٔ امنیتی</h2>
+      <ul>
+        <li>sshd: بدون root login، محدودیت تلاش، امکان فقط-کلید</li>
+        <li>fail2ban: SSH + Samba</li>
+        <li>nftables تراکنشی + DOCKER-USER اتمیک</li>
+        <li>Docker socket فقط از طریق proxy محدود</li>
+        <li>no-new-privileges روی کانتینرها</li>
+        <li>unattended-upgrades امنیتی با reboot برنامه‌ریزی‌شده</li>
+      </ul>
+    </article>
+    <article>
+      <h2>دستورهای امنیتی</h2>
+      <pre>bash scripts/50-ssh-key-only.sh
+bash scripts/15-security-audit.sh
+sudo fail2ban-client status
+sudo nft list table inet homeserver
+sudo iptables -S DOCKER-USER</pre>
+    </article>
+    <article>
+      <h2>پس از استقرار</h2>
+      <ol>
+        <li>CA داخلی Caddy را روی کلاینت‌ها نصب کنید.</li>
+        <li>SIGNUPS_ALLOWED را در Vaultwarden بعد از کاربر اول خاموش کنید.</li>
+        <li>رمزهای <code>initial-secrets.txt</code> را بچرخانید و فایل را پاک کنید.</li>
+        <li>هیچ port-forward روی روتر باز نکنید.</li>
+      </ol>
+    </article>
+  </div>
+</section>
+
+<section id="ops" class="tab">
+  <div class="grid cards">
+    <article>
+      <h2>به‌روزرسانی کنترل‌شده</h2>
+      <pre>sudo bash scripts/20-update-stack.sh
+# اختیاری: پین نسخه در /opt/homeserver/.env</pre>
+    </article>
+    <article>
+      <h2>بکاپ</h2>
+      <pre>sudo /usr/local/sbin/homeserver-backup
+# گزارش سلامت روزانه
+sudo bash scripts/21-health-report.sh</pre>
+    </article>
+    <article>
+      <h2>موجودی سیستم</h2>
+      <pre>bash scripts/22-inventory.sh
+make help</pre>
+    </article>
+  </div>
+</section>
+
+<section id="runbook" class="tab">
+  <article class="wide">
+    <h2>Runbook کوتاه</h2>
+    <table>
+      <thead><tr><th>علائم</th><th>اقدام</th></tr></thead>
+      <tbody>
+        <tr><td>DNS خانگی کار نمی‌کند</td><td><code>docker compose logs adguard</code> · پورت ۵۳ · DHCP روتر</td></tr>
+        <tr><td>HTTPS خطای گواهی</td><td><code>scripts/09-export-ca.sh</code> و نصب ریشه روی کلاینت</td></tr>
+        <tr><td>سرویس پشت Caddy بالا نمی‌آید</td><td><code>07-check.sh --ready</code> · <code>docker compose ps</code></td></tr>
+        <tr><td>بکاپ شبانه شکست</td><td>لاگ واحد <code>homeserver-backup.service</code> · قفل flock · فضای دیسک</td></tr>
+        <tr><td>بعد از reboot دسترسی قطع</td><td>وضعیت <code>homeserver-firewall</code> و <code>homeserver-docker-user</code></td></tr>
+      </tbody>
+    </table>
+    <p class="muted">جزئیات بازیابی: docs/RESTORE_FA.md</p>
+  </article>
+</section>
+</main>
+
+<footer>
+  <span>Home Server Control Plane</span>
+  <span>LAN + Tailscale only · no public ingress</span>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

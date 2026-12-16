@@ -1,0 +1,4 @@
+.env
+*.pass
+*.key
+*.pem

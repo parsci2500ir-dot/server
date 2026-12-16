@@ -1,0 +1,160 @@
+{
+	admin off
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+	}
+	log {
+		output stdout
+		format console
+		level INFO
+	}
+}
+
+(sec) {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=15552000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options SAMEORIGIN
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
+		-Server
+	}
+}
+
+(up) {
+	reverse_proxy {args[0]} {
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 30s
+		}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+}
+
+:80 {
+	# Preserve the requested hostname: the old "redir https://panel.hs.lan"
+	# hijacked every plain-HTTP vhost (ACME-style http://x/ requests, LAN
+	# clients typing http://vault.hs.lan, ...) into the panel.
+	redir https://{host}{uri} permanent
+}
+
+# Body caps: the edge is the only ingress, so it is the right place to bound
+# request sizes. UIs/forms get 32MB; upload-heavy apps get room to work.
+
+https://panel.hs.lan {
+	tls internal
+	import sec
+	request_body {
+		max_size 32MB
+	}
+	root * /srv/panel
+	file_server
+	try_files {path} /index.html
+}
+
+https://home.hs.lan {
+	tls internal
+	import sec
+	request_body {
+		max_size 32MB
+	}
+	import up homepage:3000
+}
+
+https://portainer.hs.lan {
+	tls internal
+	import sec
+	request_body {
+		max_size 128MB
+	}
+	import up portainer:9000
+}
+
+https://status.hs.lan {
+	tls internal
+	import sec
+	request_body {
+		max_size 32MB
+	}
+	import up uptime-kuma:3001
+}
+
+https://vault.hs.lan {
+	tls internal
+	import sec
+	request_body {
+		max_size 128MB
+	}
+	handle /notifications/hub* {
+		import up vaultwarden:3012
+	}
+	handle {
+		import up vaultwarden:80
+	}
+}
+
+https://files.hs.lan {
+	tls internal
+	import sec
+	request_body {
+		max_size 2GB
+	}
+	import up filebrowser:80
+}
+
+https://logs.hs.lan {
+	tls internal
+	import sec
+	request_body {
+		max_size 32MB
+	}
+	import up dozzle:8080
+}
+
+https://metrics.hs.lan {
+	tls internal
+	import sec
+	request_body {
+		max_size 32MB
+	}
+	import up beszel:8090
+}
+
+https://dns.hs.lan {
+	tls internal
+	import sec
+	request_body {
+		max_size 32MB
+	}
+	import up adguard:8081
+}
+
+https://sync.hs.lan {
+	tls internal
+	import sec
+	request_body {
+		max_size 32MB
+	}
+	import up host.docker.internal:8384
+}
+
+# Cockpit is a host service (not a container). Reach it only via the edge.
+https://cockpit.hs.lan {
+	tls internal
+	import sec
+	request_body {
+		max_size 128MB
+	}
+	reverse_proxy https://host.docker.internal:9090 {
+		transport http {
+			tls_insecure_skip_verify
+			dial_timeout 5s
+			response_header_timeout 30s
+		}
+		header_up Host {host}
+		header_up X-Forwarded-Proto https
+	}
+}

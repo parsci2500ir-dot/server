@@ -1,0 +1,53 @@
+- زیرساخت:
+    - Portainer:
+        icon: portainer.png
+        href: https://portainer.hs.lan
+        description: کانتینرها
+        server: homeserver
+        container: portainer
+    - AdGuard:
+        icon: adguard-home.png
+        href: https://dns.hs.lan
+        description: DNS و مسدودسازی
+        server: homeserver
+        container: adguard
+    - Beszel:
+        icon: beszel.png
+        href: https://metrics.hs.lan
+        description: مصرف میزبان
+        server: homeserver
+        container: beszel
+
+- داده:
+    - Syncthing:
+        icon: syncthing.png
+        href: https://sync.hs.lan
+        description: همگام‌سازی
+        server: homeserver
+        container: syncthing
+    - Files:
+        icon: filebrowser.png
+        href: https://files.hs.lan
+        description: فایل‌های /srv/data
+        server: homeserver
+        container: filebrowser
+    - Vaultwarden:
+        icon: vaultwarden.png
+        href: https://vault.hs.lan
+        description: رمزها
+        server: homeserver
+        container: vaultwarden
+
+- عملیات:
+    - Uptime Kuma:
+        icon: uptime-kuma.png
+        href: https://status.hs.lan
+        description: سلامت سرویس‌ها
+        server: homeserver
+        container: uptime-kuma
+    - Logs:
+        icon: dozzle.png
+        href: https://logs.hs.lan
+        description: لاگ زنده
+        server: homeserver
+        container: dozzle

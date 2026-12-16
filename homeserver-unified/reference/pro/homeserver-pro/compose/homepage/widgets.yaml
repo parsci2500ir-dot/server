@@ -1,0 +1,20 @@
+- greeting:
+    text_size: xl
+    text: Home Server
+- datetime:
+    text_size: lg
+    format:
+      dateStyle: medium
+      timeStyle: short
+      hourCycle: h23
+- resources:
+    cpu: true
+    memory: true
+    disk:
+      - /
+      - /srv
+    uptime: true
+    units: metric
+- search:
+    provider: duckduckgo
+    target: _blank

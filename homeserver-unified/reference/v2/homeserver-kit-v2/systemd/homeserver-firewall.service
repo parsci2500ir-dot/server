@@ -1,0 +1,14 @@
+[Unit]
+Description=Home Server dedicated nftables policy
+DefaultDependencies=no
+After=local-fs.target nftables.service network-pre.target
+Before=network.target docker.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/homeserver/firewall-apply.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
