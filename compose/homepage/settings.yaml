@@ -1,0 +1,9 @@
+title: Home Server
+description: LAN and Tailscale
+theme: dark
+color: slate
+headerStyle: boxed
+statusStyle: dot
+language: fa
+hideVersion: true
+useEqualHeights: true
