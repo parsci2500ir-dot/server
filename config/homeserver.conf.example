@@ -1,0 +1,29 @@
+# Optional knobs for /etc/homeserver.conf (KEY=VALUE, comments with #).
+# 01-base.sh writes the required keys (ADMIN_USER, TZ, LAN_IF, LAN_NET,
+# BASE_DOMAIN); every key below falls back to the shown default when unset.
+# The daily backup job (08-backup.sh / homeserver-backup.service) reads them.
+
+# Flock path: blocks a manual run while the timer job is running.
+#HOMESERVER_BACKUP_LOCK=/run/lock/homeserver-backup.lock
+# Day of week for prune + integrity check (1=Mon .. 7=Sun, or "never").
+#HOMESERVER_PRUNE_DAY=7
+# Restic retention.
+#HOMESERVER_KEEP_DAILY=7
+#HOMESERVER_KEEP_WEEKLY=4
+# Stop containers during backup for snapshot consistency (0/1). Restarts them
+# afterwards, including after a failure.
+#HOMESERVER_BACKUP_QUIESCE=0
+#HOMESERVER_COMPOSE_DIR=/opt/homeserver
+
+# 06-deploy.sh:
+#HOMESERVER_PULL_TIMEOUT=300
+#HOMESERVER_UP_TIMEOUT=120
+# AdGuard DNS cache in bytes, used when first generating AdGuardHome.yaml.
+#AG_CACHE_SIZE=33554432
+
+# 08-backup.sh (host-side copy of the Caddy CA before the restic snapshot):
+#HOMESERVER_CA_BACKUP_DIR=/srv/backups
+
+# Written by 02-docker.sh (fixed user-defined network pools for the nft
+# edge rule); safe to change only together with compose.yaml EDGE_SUBNET.
+#EDGE_SUBNET=172.30.0.0/24
