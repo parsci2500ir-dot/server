@@ -36,16 +36,7 @@ install -d -m 0755 /etc/docker /srv/docker
 # and the pinned rule would silently stop matching. 172.30.0.0/16 in /24s
 # stays clear of the default 172.17-172.29 range.
 install -m 0644 "$ROOT/config/daemon.json" /etc/docker/daemon.json
-# Record the fixed edge subnet for the firewall script (idempotent; keeps
-# operator knobs like 01-base.sh does).
-EDGE_SUBNET=172.30.0.0/24
-if grep -q '^EDGE_SUBNET=' /etc/homeserver.conf 2>/dev/null; then
-  sed -i "s|^EDGE_SUBNET=.*|EDGE_SUBNET=${EDGE_SUBNET}|" /etc/homeserver.conf
-else
-  printf 'EDGE_SUBNET=%s\n' "$EDGE_SUBNET" >> /etc/homeserver.conf
-fi
-# Record the fixed edge subnet for the firewall script (idempotent; keeps
-# operator knobs like 01-base.sh does).
+# Record the fixed edge subnet for the firewall script (idempotent).
 EDGE_SUBNET=172.30.0.0/24
 if grep -q '^EDGE_SUBNET=' /etc/homeserver.conf 2>/dev/null; then
   sed -i "s|^EDGE_SUBNET=.*|EDGE_SUBNET=${EDGE_SUBNET}|" /etc/homeserver.conf
