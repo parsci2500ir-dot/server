@@ -53,6 +53,13 @@ VAULTWARDEN_ADMIN_TOKEN=${VW_TOKEN}
 VAULTWARDEN_SIGNUPS_ALLOWED=true
 BESZEL_KEY=
 BESZEL_TOKEN=
+N8N_DB_PASSWORD=$(openssl rand -hex 32)
+N8N_REDIS_PASSWORD=$(openssl rand -hex 32)
+N8N_ENCRYPTION_KEY=$(openssl rand -hex 32)
+# Keep automation disabled until an exact, tested n8n image is pinned.
+N8N_IMAGE=n8nio/n8n:PINNED_VERSION
+N8N_POSTGRES_IMAGE=postgres:16-alpine
+N8N_REDIS_IMAGE=redis:7-alpine
 EOF
   cat > "$SECRETS" <<EOF
 LAN_IP=${LAN_IP}

@@ -19,11 +19,40 @@ x-harden: &harden
   restart: unless-stopped
   stop_grace_period: 10s
 
+x-n8n-environment: &n8n-environment
+  TZ: ${TZ}
+  GENERIC_TIMEZONE: ${TZ}
+  DB_TYPE: postgresdb
+  DB_POSTGRESDB_HOST: n8n-postgres
+  DB_POSTGRESDB_PORT: 5432
+  DB_POSTGRESDB_DATABASE: n8n
+  DB_POSTGRESDB_USER: n8n
+  DB_POSTGRESDB_PASSWORD: ${N8N_DB_PASSWORD}
+  EXECUTIONS_MODE: queue
+  QUEUE_BULL_REDIS_HOST: n8n-redis
+  QUEUE_BULL_REDIS_PORT: 6379
+  QUEUE_BULL_REDIS_PASSWORD: ${N8N_REDIS_PASSWORD}
+  N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+  N8N_HOST: automation.hs.lan
+  N8N_PROTOCOL: https
+  N8N_PORT: 5678
+  N8N_PROXY_HOPS: 1
+  N8N_SECURE_COOKIE: "true"
+  N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+  N8N_EDITOR_BASE_URL: https://automation.hs.lan/
+  WEBHOOK_URL: https://automation.hs.lan/
+  N8N_DEFAULT_BINARY_DATA_MODE: database
+  N8N_DIAGNOSTICS_ENABLED: "false"
+  N8N_PERSONALIZATION_ENABLED: "false"
+  EXECUTIONS_TIMEOUT: 3600
+  EXECUTIONS_TIMEOUT_MAX: 7200
+
 services:
-  socket-proxy:
+  # Read-only Docker API for dashboards/watchers. POST=0 means GET/HEAD only.
+  socket-proxy-ro:
     <<: [*log, *harden]
     image: ${SOCKET_PROXY_IMAGE:-tecnativa/docker-socket-proxy:0.3.0}
-    container_name: socket-proxy
+    container_name: socket-proxy-ro
     environment:
       CONTAINERS: 1
       IMAGES: 1
@@ -32,13 +61,13 @@ services:
       SERVICES: 1
       TASKS: 1
       INFO: 1
+      EVENTS: 1
+      POST: 0
       EXEC: 0
-      POST: 1
       BUILD: 0
       COMMIT: 0
       CONFIGS: 0
       DISTRIBUTION: 0
-      EVENTS: 1
       GRPC: 0
       NODES: 0
       PLUGINS: 0
@@ -48,7 +77,7 @@ services:
       SYSTEM: 0
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-    networks: [socket]
+    networks: [socket_read]
     mem_limit: 64m
     cpus: 0.20
     pids_limit: 64
@@ -56,6 +85,43 @@ services:
     tmpfs:
       - /run
 
+  # Write-capable Docker API is isolated to Portainer on its own internal
+  # network. Never attach Homepage, Dozzle, Diun or other viewers here.
+  socket-proxy-admin:
+    <<: [*log, *harden]
+    image: ${SOCKET_PROXY_IMAGE:-tecnativa/docker-socket-proxy:0.3.0}
+    container_name: socket-proxy-admin
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      NETWORKS: 1
+      VOLUMES: 1
+      SERVICES: 1
+      TASKS: 1
+      INFO: 1
+      EVENTS: 1
+      POST: 1
+      EXEC: 0
+      BUILD: 0
+      COMMIT: 0
+      CONFIGS: 0
+      DISTRIBUTION: 0
+      GRPC: 0
+      NODES: 0
+      PLUGINS: 0
+      SECRETS: 0
+      SESSION: 0
+      SWARM: 0
+      SYSTEM: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [socket_admin]
+    mem_limit: 64m
+    cpus: 0.20
+    pids_limit: 64
+    read_only: true
+    tmpfs:
+      - /run
   caddy:
     <<: [*log, *harden]
     image: ${CADDY_IMAGE:-caddy:2-alpine}
@@ -90,26 +156,26 @@ services:
       HOMEPAGE_ALLOWED_HOSTS: home.hs.lan,localhost,127.0.0.1
     volumes:
       - /srv/appdata/homepage:/app/config
-    networks: [edge, socket]
+    networks: [edge, socket_read]
     mem_limit: 192m
     cpus: 0.40
     pids_limit: 256
     depends_on:
-      - socket-proxy
+      - socket-proxy-ro
 
   portainer:
     <<: [*log, *harden]
     image: ${PORTAINER_IMAGE:-portainer/portainer-ce:lts}
     container_name: portainer
-    command: -H tcp://socket-proxy:2375 --tlsskipverify
+    command: -H tcp://socket-proxy-admin:2375 --tlsskipverify
     volumes:
       - /srv/appdata/portainer:/data
-    networks: [edge, socket]
+    networks: [edge, socket_admin]
     mem_limit: 256m
     cpus: 0.50
     pids_limit: 256
     depends_on:
-      - socket-proxy
+      - socket-proxy-admin
 
   uptime-kuma:
     <<: [*log, *harden]
@@ -167,13 +233,13 @@ services:
       TZ: ${TZ}
       DOZZLE_NO_ANALYTICS: "true"
       # Remote socket via the constrained proxy (docker.sock is not mounted).
-      DOZZLE_REMOTE_HOST: tcp://socket-proxy:2375
-    networks: [edge, socket]
+      DOZZLE_REMOTE_HOST: tcp://socket-proxy-ro:2375
+    networks: [edge, socket_read]
     mem_limit: 96m
     cpus: 0.25
     pids_limit: 128
     depends_on:
-      - socket-proxy
+      - socket-proxy-ro
 
   beszel:
     <<: [*log, *harden]
@@ -221,15 +287,15 @@ services:
       DIUN_PROVIDERS_DOCKER: "true"
       DIUN_PROVIDERS_DOCKER_WATCHBYDEFAULT: "true"
       # Read-only view of containers via the proxy (docker.sock not mounted).
-      DIUN_PROVIDERS_DOCKER_ENDPOINT: tcp://socket-proxy:2375
+      DIUN_PROVIDERS_DOCKER_ENDPOINT: tcp://socket-proxy-ro:2375
     volumes:
       - /srv/appdata/diun:/data
-    networks: [socket]
+    networks: [socket_read]
     mem_limit: 96m
     cpus: 0.20
     pids_limit: 64
     depends_on:
-      - socket-proxy
+      - socket-proxy-ro
 
   adguard:
     <<: [*log, *harden]
@@ -265,6 +331,99 @@ services:
     cpus: 1.0
     pids_limit: 512
 
+  # Optional workflow automation stack. Enable with COMPOSE_PROFILES=automation.
+  # PostgreSQL stores workflow/credential state; Redis carries the execution queue.
+  n8n-postgres:
+    <<: [*log, *harden]
+    image: ${N8N_POSTGRES_IMAGE:-postgres:16}
+    container_name: n8n-postgres
+    profiles: ["automation"]
+    environment:
+      POSTGRES_DB: n8n
+      POSTGRES_USER: n8n
+      POSTGRES_PASSWORD: ${N8N_DB_PASSWORD}
+    volumes:
+      - /srv/appdata/n8n-postgres:/var/lib/postgresql/data
+    networks: [automation_data]
+    mem_limit: 768m
+    cpus: 0.75
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  n8n-redis:
+    <<: [*log, *harden]
+    image: ${N8N_REDIS_IMAGE:-redis:7-alpine}
+    container_name: n8n-redis
+    profiles: ["automation"]
+    environment:
+      N8N_REDIS_PASSWORD: ${N8N_REDIS_PASSWORD}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$N8N_REDIS_PASSWORD\""]
+    volumes:
+      - /srv/appdata/n8n-redis:/data
+    networks: [automation_data]
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$N8N_REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  n8n:
+    <<: [*log, *harden]
+    image: ${N8N_IMAGE:-n8nio/n8n:latest}
+    container_name: n8n
+    profiles: ["automation"]
+    environment: *n8n-environment
+    volumes:
+      - /srv/appdata/n8n:/home/node/.n8n
+    networks: [edge, automation_data]
+    depends_on:
+      n8n-postgres:
+        condition: service_healthy
+      n8n-redis:
+        condition: service_healthy
+    mem_limit: 768m
+    cpus: 0.75
+    pids_limit: 256
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('http').get('http://127.0.0.1:5678/healthz',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+
+  n8n-worker:
+    <<: [*log, *harden]
+    image: ${N8N_IMAGE:-n8nio/n8n:latest}
+    container_name: n8n-worker
+    profiles: ["automation"]
+    command: ["worker", "--concurrency=5"]
+    environment: *n8n-environment
+    volumes:
+      - /srv/appdata/n8n:/home/node/.n8n
+    networks: [automation_data]
+    depends_on:
+      n8n-postgres:
+        condition: service_healthy
+      n8n-redis:
+        condition: service_healthy
+    mem_limit: 512m
+    cpus: 0.75
+    pids_limit: 256
+    stop_grace_period: 60s
+
 networks:
   edge:
     name: homeserver_edge
@@ -274,8 +433,14 @@ networks:
     ipam:
       config:
         - subnet: ${EDGE_SUBNET:-172.30.0.0/24}
-  socket:
-    name: homeserver_socket
+  socket_read:
+    name: homeserver_socket_read
+    internal: true
+  socket_admin:
+    name: homeserver_socket_admin
+    internal: true
+  automation_data:
+    name: homeserver_automation_data
     internal: true
 
 volumes:
