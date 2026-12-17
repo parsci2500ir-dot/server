@@ -19,7 +19,7 @@ jobs:
           done
 
       - name: Smoke structural check
-        run: bash scripts/smoke.sh --self || true
+        run: bash scripts/smoke.sh --self
 
       - name: Panel assets exist
         run: |
