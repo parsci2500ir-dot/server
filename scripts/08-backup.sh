@@ -97,6 +97,7 @@ esac
 
 restic backup \
   /srv/appdata \
+  /srv/data \
   /opt/homeserver \
   /etc/homeserver \
   /etc/homeserver.conf \
