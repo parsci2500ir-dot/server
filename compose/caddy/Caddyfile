@@ -122,3 +122,11 @@ https://cockpit.hs.lan {
 		header_up X-Forwarded-Proto https
 	}
 }
+
+
+# n8n automation editor and webhook endpoint (kept behind the private edge).
+https://automation.hs.lan {
+	tls internal
+	import sec
+	import up n8n:5678
+}
